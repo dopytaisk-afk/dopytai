@@ -171,6 +171,7 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 <p id="anonFreeNote">Bez registrácie získate až 3 cenové ponuky PDF na jeden overený e-mail. Pred každým stiahnutím vám pošleme overovací odkaz.</p>
 <form id="anonFreeForm" style="margin-top:16px">
 <label>E-mail na overenie<input id="anonFreeEmail" type="email" autocomplete="email" required maxlength="254" placeholder="vas@email.sk"></label>
+<label style="display:block;margin:12px 0"><input type="checkbox" id="anonTerms" required style="width:auto"> Prijímam <a href="/obchodne-podmienky.html#spracovanie-udajov" target="_blank" rel="noopener">obchodné podmienky vrátane zmluvy o spracúvaní údajov</a> a <a href="/ochrana-osobnych-udajov.html" target="_blank" rel="noopener">informácie o ochrane osobných údajov</a> (verzia 2026-11-30-v1). Potvrdzujem, že môžem poskytnúť údaje zákazníka.</label>
 <p class="muted">Po treťom PDF sa pre ďalšie ponuky zaregistrujete a vyberiete predplatné.</p>
 <div class="actions"><button id="anonFreeCancel" type="button">Zrušiť</button><button class="primary" id="anonFreeSend" type="submit">Poslať overovací odkaz</button></div>
 </form><p id="anonFreeMessage" role="status" class="muted"></p><button type="button" id="anonPro">Zobraziť predplatné PRO</button>
@@ -180,6 +181,7 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 <p class="note" data-free-only><strong>Prvé 3 cenové ponuky zadarmo. Bez registrácie.</strong></p>
 <details class="card" id="proPanel"><summary style="cursor:pointer;font-weight:800">DopytAI PRO – neobmedzené cenové ponuky</summary>
 <p id="proStatus" role="status" aria-live="polite">Overte svoj účet alebo si vyberte predplatné.</p>
+<div id="proTermsBox" class="note" hidden><label style="display:block"><input type="checkbox" id="proTerms" style="width:auto"> Prijímam <a href="/obchodne-podmienky.html#spracovanie-udajov" target="_blank" rel="noopener">obchodné podmienky vrátane zmluvy o spracúvaní údajov</a> a <a href="/ochrana-osobnych-udajov.html" target="_blank" rel="noopener">informácie o ochrane osobných údajov</a> (verzia 2026-11-30-v1). Som oprávnený konať za firmu a poskytnúť údaje zákazníkov.</label><button type="button" id="proTermsAccept" style="margin-top:8px">Prijať podmienky</button></div>
 <div class="grid" style="margin:12px 0" data-free-only>
 <div class="note"><strong>7,99 € / mesiac</strong><p>Neobmedzené PDF a firemné funkcie.</p><button type="button" id="proMonthly" class="primary">Mesačné predplatné</button></div>
 <div class="note"><strong>79 € / rok</strong><p>Neobmedzené PDF a firemné funkcie.</p><button type="button" id="proYearly" class="primary">Ročné predplatné</button></div>
@@ -328,7 +330,7 @@ async function connectTest(){
   testFirmId=firms[0].id;testToken=token;
   await fillCompanyFromTest();
   await loadCompanyLogo();
-  const status=await proCall('status');applyPro(status.active);el('proStatus').textContent=proActive?'Predplatné PRO je aktívne.':'Nemáte aktívne predplatné PRO.';
+  const status=await proCall('status');el('proTermsBox').hidden=status.termsAccepted===true;if(!status.termsAccepted){el('proPanel').open=true;applyPro(false);el('proStatus').textContent='Pred použitím firemných funkcií prijmite podmienky.';return}applyPro(status.active);el('proStatus').textContent=proActive?'Predplatné PRO je aktívne.':'Nemáte aktívne predplatné PRO.';
   if(proActive){await loadTestPrices();await verifyOfferSchema();offerAvailability();await listSavedOffers();}
  }catch(err){testFirmId=null;testToken=null;el('companyDetailsTitle').textContent='Údaje mojej firmy a logo';applyPro(false);el('proStatus').textContent='Predplatné sa nepodarilo overiť.';testStatus('Chyba spojenia: '+err.message+' Zápis dočasne zablokovaný.')}
 }
@@ -752,7 +754,7 @@ el('anonFreeForm').addEventListener('submit',async e=>{
  try{
   const r=await fetch('/.netlify/functions/kalkulacka-free',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({action:'request',email:el('anonFreeEmail').value.trim(),quote:{...anonQuote(),logo:await compactQuoteLogo()}})
+   body:JSON.stringify({action:'request',termsVersion:el('anonTerms').checked?'2026-11-30-v1':null,email:el('anonFreeEmail').value.trim(),quote:{...anonQuote(),logo:await compactQuoteLogo()}})
   });
   const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Nepodarilo sa odoslať e-mail.');
   message.textContent=data.message||'Overovací odkaz bol odoslaný. Otvorte e-mail a stiahnite si PDF.';
@@ -763,7 +765,7 @@ el('vat').onchange=render;el('discount').oninput=render;
 async function proCall(action,plan){
  const token=testAllowed()?localStorage.getItem('dopytai_company_token'):null;
  if(!token)throw Error('Najprv sa prihláste do aktívneho firemného účtu.');
- const r=await fetch('/.netlify/functions/kalkulacka-pro',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,plan})});
+ const r=await fetch('/.netlify/functions/kalkulacka-pro',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,plan,...(action==='acceptTerms'?{termsVersion:'2026-11-30-v1'}:{})})});
  const data=await r.json();if(!r.ok)throw Error(data.error||'Predplatné sa nepodarilo overiť.');return data;
 }
 async function proAction(action,plan){
@@ -776,6 +778,7 @@ async function proAction(action,plan){
  }catch(e){el('proStatus').textContent=e.message}
  finally{ids.forEach(id=>el(id).disabled=false)}
 }
+el('proTermsAccept').onclick=async()=>{if(!el('proTerms').checked){alert('Najprv prijmite podmienky.');return}const button=el('proTermsAccept');button.disabled=true;try{await proCall('acceptTerms');el('proTermsBox').hidden=true;await connectTest()}catch(e){el('proStatus').textContent=e.message}finally{button.disabled=false}};
 el('proMonthly').onclick=()=>proAction('checkout','monthly');
 el('proYearly').onclick=()=>proAction('checkout','yearly');
 el('proRefresh').onclick=connectTest;
@@ -789,7 +792,7 @@ el('print').onclick=async()=>{
  const button=el('print');button.disabled=true;
  try{
   const status=await proCall('status');
-  if(!status.active){applyPro(false);openAnonymousPdfDialog();return}
+  if(status.active&&!status.termsAccepted){el('proTermsBox').hidden=false;el('proPanel').open=true;el('proPanel').scrollIntoView();throw Error('Najprv prijmite podmienky PRO.')}if(!status.active){applyPro(false);openAnonymousPdfDialog();return}
   const r=await fetch('/.netlify/functions/kalkulacka-free',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'pro_pdf',quote:{...anonQuote(),logo:await compactQuoteLogo()}})});
   const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'PDF sa nepodarilo vytvoriť.');
   const blob=new Blob([Uint8Array.from(atob(d.pdf),c=>c.charCodeAt(0))],{type:'application/pdf'});

@@ -1,6 +1,8 @@
 "use strict";
 const {environment}=require("./_shared/calculator-environment");
 const env=()=>environment();
+const TERMS_VERSION="2026-11-30-v1";
+async function termsAccepted(c,u){const rows=await db(c,"kalkulacka_terms_acceptance?select=version&auth_user_id=eq."+encodeURIComponent(u.id)+"&firma_id=eq."+encodeURIComponent(String(u.firm))+"&version=eq."+TERMS_VERSION+"&limit=1");return rows.length===1;}
 const plans=()=>({monthly:{id:env().monthly,amount:799,interval:"month"},yearly:{id:env().yearly,amount:7900,interval:"year"}});
 const json=(statusCode,data)=>({statusCode,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"},body:JSON.stringify(data)});
 function config(){
@@ -57,7 +59,7 @@ function active(subs){
  const now=Math.floor(Date.now()/1000);
  return subs.some(s=>s.status==="active"&&!s.pause_collection&&s.items.data.some(i=>Object.values(plans()).some(p=>p.id===i.price?.id)&&Number(i.current_period_end||s.current_period_end)>now));
 }
-async function hasPro(event){const c=config();const u=await identity(c,event);return u&&active(await subscriptions(c,await mapping(c,u)))?u:null;}
+async function hasPro(event){const c=config();const u=await identity(c,event);return u&&await termsAccepted(c,u)&&active(await subscriptions(c,await mapping(c,u)))?u:null;}
 
 async function calculatorData(c,u,b){
  const firm=encodeURIComponent(String(u.firm));
@@ -88,12 +90,13 @@ exports.handler=async event=>{
  try{
   const c=config();let b;try{if((event.body||"").length>500000)throw Error();b=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Neplatná požiadavka"})}
   const u=await identity(c,event);if(!u)return json(401,{error:"Prihláste sa do aktívneho firemného účtu."});
-  if(b.action==="data"){if(!active(await subscriptions(c,await mapping(c,u))))return json(403,{error:"Táto funkcia vyžaduje aktívne PRO."});return json(200,{data:await calculatorData(c,u,b)})}
+  if(b.action==="acceptTerms"){if(b.termsVersion!==TERMS_VERSION)return json(400,{error:"Neplatná verzia podmienok."});await db(c,"kalkulacka_terms_acceptance?on_conflict=auth_user_id,firma_id,version","POST",{auth_user_id:u.id,firma_id:u.firm,version:TERMS_VERSION},"resolution=ignore-duplicates,return=minimal");return json(200,{ok:true});}
+  if(b.action==="data"){if(!await termsAccepted(c,u))return json(428,{error:"Najprv prijmite podmienky kalkulačky."});if(!active(await subscriptions(c,await mapping(c,u))))return json(403,{error:"Táto funkcia vyžaduje aktívne PRO."});return json(200,{data:await calculatorData(c,u,b)})}
   if(b.action==="companyLogo"){
    const path="kalkulacka_firemne_logo?firma_id=eq."+encodeURIComponent(String(u.firm));
    if(b.operation==="get"){const rows=await db(c,path+"&select=logo_data&limit=1");return json(200,{logo:rows[0]?.logo_data||""})}
    if(b.operation==="remove"){await db(c,path,"DELETE");return json(200,{ok:true})}
-   if(b.operation==="save"){
+   if(b.operation==="save"){if(!await termsAccepted(c,u))return json(428,{error:"Najprv prijmite podmienky kalkulačky."});
     const value=b.logo;
     if(typeof value!=="string"||value.length>80000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value))return json(400,{error:"Neplatné logo."});
     const bytes=Buffer.from(value.split(",")[1],"base64");
@@ -103,9 +106,10 @@ exports.handler=async event=>{
    }
    return json(400,{error:"Neplatná operácia."});
   }
-  if(b.action==="status"){const m=await mapping(c,u);return json(200,{active:active(await subscriptions(c,m))})}
+  if(b.action==="status"){const m=await mapping(c,u);return json(200,{active:active(await subscriptions(c,m)),termsAccepted:await termsAccepted(c,u)})}
   if(b.action==="portal"){const m=await mapping(c,u);if(!m)return json(404,{error:"Predplatné ešte nemáte."});const portal=await stripe(c,"billing_portal/sessions",{customer:m.stripe_customer_id,return_url:c.host+"/kalkulacka.html"});return json(200,{url:portal.url})}
   if(b.action!=="checkout"||!Object.prototype.hasOwnProperty.call(c.plans,b.plan))return json(400,{error:"Neplatný plán."});
+  if(!await termsAccepted(c,u))return json(428,{error:"Najprv prijmite podmienky kalkulačky."});
   const selected=c.plans[b.plan],price=await stripe(c,"prices/"+selected.id);
   if(price.livemode!==c.live||!price.active||price.product!==c.product||price.currency!=="eur"||price.unit_amount!==selected.amount||price.recurring?.interval!==selected.interval||price.recurring?.interval_count!==1)throw Error("PRO price mismatch");
   const m=await mapping(c,u,true);

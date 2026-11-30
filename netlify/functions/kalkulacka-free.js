@@ -131,6 +131,7 @@ exports.handler=async event=>{
   }catch(e){console.error("PRO PDF failed",e.message);return json(502,{error:"PDF alebo predplatné sa nepodarilo overiť."})}
  }
  if(body.action==="request"){
+  if(body.termsVersion!=="2026-11-30-v1")return json(428,{error:"Najprv prijmite podmienky kalkulačky."});
   const email=validEmail(body.email);if(!email)return json(400,{error:"Zadajte platnú e-mailovú adresu"});
   let quote;try{quote=parseQuote(body.quote)}catch(e){return json(400,{error:e.message})}
   const emailHash=hash(email,cfg.secret);const ip=trim(event.headers?.["x-nf-client-connection-ip"]||"",70);
@@ -146,7 +147,7 @@ exports.handler=async event=>{
     if(many.length>=12)return json(429,{error:"Príliš veľa požiadaviek. Skúste to neskôr."});
    }
    const id=crypto.randomUUID(),token=crypto.randomBytes(32).toString("hex");
-   await db(cfg,"kalkulacka_free_challenges",{method:"POST",body:JSON.stringify({id,email_hash:emailHash,ip_hash:ipHash,token_hash:hash(token,cfg.secret),quote_payload:quote,expires_at:new Date(Date.now()+30*60000).toISOString()})});
+   await db(cfg,"kalkulacka_free_challenges",{method:"POST",body:JSON.stringify({id,email_hash:emailHash,ip_hash:ipHash,token_hash:hash(token,cfg.secret),quote_payload:quote,terms_version:"2026-11-30-v1",expires_at:new Date(Date.now()+30*60000).toISOString()})});
    const link=cfg.host+"/kalkulacka-overenie.html?id="+encodeURIComponent(id)+"&token="+encodeURIComponent(token);
    const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:"DopytAI <info@dopytai24.sk>",to:[email],subject:"DopytAI – overenie bezplatnej cenovej ponuky",html:'<div style="font-family:Arial;padding:24px"><h2>DopytAI – vaša cenová ponuka</h2><p>Overte e-mail a získajte jednu z troch bezplatných cenových ponúk PDF.</p><p><a href="'+esc(link)+'" style="background:#087cf0;color:#fff;padding:14px;text-decoration:none;border-radius:8px">Overiť e-mail a získať PDF</a></p><p>Odkaz je platný 30 minút. Ak ste o ponuku nežiadali, e-mail ignorujte.</p></div>'})});
    if(!r.ok)return json(502,{error:"Overovací e-mail sa nepodarilo odoslať. Skúste to neskôr."});
