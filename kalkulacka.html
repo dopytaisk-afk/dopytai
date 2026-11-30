@@ -170,6 +170,15 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 #calcMessageDialog p{margin:0 0 22px;color:#526780;overflow-wrap:anywhere;line-height:1.55}
 #calcMessageDialog button{display:block;width:100%;margin-top:9px;min-height:44px}
 #calcMessageDialog button[hidden]{display:none}
+ .calculator-terms{display:flex!important;align-items:flex-start;gap:9px;margin:12px 0;font-weight:400!important;font-size:14px;line-height:1.55;color:#304e70}
+.calculator-terms input[type=checkbox]{flex:0 0 auto;width:17px!important;height:17px;margin:3px 0 0;accent-color:#087cf0}
+.calculator-terms a{color:#086bc9;font-weight:500}
+.calculator-terms small{display:block;color:#526780;font-size:12px;margin-top:4px}
+#anonValidation{margin:8px 0;color:#a52a21;background:#fff3f1;border-radius:8px;padding:10px;font-size:14px;line-height:1.45}
+#anonValidation[hidden]{display:none}
+#anonFreeDialog #anonPro{width:100%;margin-top:10px}
+#anonFreeDialog .actions{gap:8px}
+@media(max-width:480px){#anonFreeDialog .actions button{flex:1 1 100%}}
 </style></head><body>
 <dialog id="calcMessageDialog" aria-labelledby="calcMessageTitle" aria-describedby="calcMessageText"><div class="message-icon" aria-hidden="true">i</div><h2 id="calcMessageTitle"></h2><p id="calcMessageText"></p><button class="primary" type="button" id="calcMessageOK"></button><button type="button" id="calcMessageCancel">Zavrieť</button></dialog>
 <header><a class="brand" href="/" aria-label="DopytAI – úvod"><span class="mark" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span></span><span>Dopyt<span class="ai">AI</span></span></a><div class="muted">Kalkulačka cenových ponúk</div></header>
@@ -177,9 +186,9 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 <dialog class="offer-dialog" id="anonFreeDialog" aria-labelledby="anonFreeTitle" aria-describedby="anonFreeNote">
 <h2 id="anonFreeTitle">3 cenové ponuky zadarmo</h2>
 <p id="anonFreeNote">Bez registrácie získate až 3 cenové ponuky PDF na jeden overený e-mail. Pred každým stiahnutím vám pošleme overovací odkaz.</p>
-<form id="anonFreeForm" style="margin-top:16px">
+<form id="anonFreeForm" novalidate style="margin-top:16px">
 <label>E-mail na overenie<input id="anonFreeEmail" type="email" autocomplete="email" required maxlength="254" placeholder="vas@email.sk"></label>
-<label style="display:block;margin:12px 0"><input type="checkbox" id="anonTerms" required style="width:auto"> Prijímam <a href="/obchodne-podmienky.html#spracovanie-udajov" target="_blank" rel="noopener">obchodné podmienky vrátane zmluvy o spracúvaní údajov</a> a <a href="/ochrana-osobnych-udajov.html" target="_blank" rel="noopener">informácie o ochrane osobných údajov</a> (verzia 2026-11-30-v1). Potvrdzujem, že môžem poskytnúť údaje zákazníka.</label>
+<label class="calculator-terms"><input type="checkbox" id="anonTerms" required aria-describedby="anonValidation"><span>Prijímam <a href="/obchodne-podmienky.html#spracovanie-udajov" target="_blank" rel="noopener">obchodné podmienky vrátane zmluvy o spracúvaní údajov</a> a <a href="/ochrana-osobnych-udajov.html" target="_blank" rel="noopener">informácie o ochrane osobných údajov</a>. Potvrdzujem, že môžem poskytnúť údaje zákazníka.<small>Verzia podmienok: 2026-11-30-v1</small></span></label><p id="anonValidation" role="alert" hidden></p>
 <p class="muted">Po treťom PDF sa pre ďalšie ponuky zaregistrujete a vyberiete predplatné.</p>
 <div class="actions"><button id="anonFreeCancel" type="button">Zrušiť</button><button class="primary" id="anonFreeSend" type="submit">Poslať overovací odkaz</button></div>
 </form><p id="anonFreeMessage" role="status" class="muted"></p><button type="button" id="anonPro">Zobraziť predplatné PRO</button>
@@ -189,7 +198,7 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 <p class="note" data-free-only><strong>Prvé 3 cenové ponuky zadarmo. Bez registrácie.</strong></p>
 <details class="card" id="proPanel"><summary style="cursor:pointer;font-weight:800">DopytAI PRO – neobmedzené cenové ponuky</summary>
 <p id="proStatus" role="status" aria-live="polite">Overte svoj účet alebo si vyberte predplatné.</p>
-<div id="proTermsBox" class="note" hidden><label style="display:block"><input type="checkbox" id="proTerms" style="width:auto"> Prijímam <a href="/obchodne-podmienky.html#spracovanie-udajov" target="_blank" rel="noopener">obchodné podmienky vrátane zmluvy o spracúvaní údajov</a> a <a href="/ochrana-osobnych-udajov.html" target="_blank" rel="noopener">informácie o ochrane osobných údajov</a> (verzia 2026-11-30-v1). Som oprávnený konať za firmu a poskytnúť údaje zákazníkov.</label><button type="button" id="proTermsAccept" style="margin-top:8px">Prijať podmienky</button></div>
+<div id="proTermsBox" class="note" hidden><label class="calculator-terms"><input type="checkbox" id="proTerms"><span>Prijímam <a href="/obchodne-podmienky.html#spracovanie-udajov" target="_blank" rel="noopener">obchodné podmienky vrátane zmluvy o spracúvaní údajov</a> a <a href="/ochrana-osobnych-udajov.html" target="_blank" rel="noopener">informácie o ochrane osobných údajov</a>. Som oprávnený konať za firmu a poskytnúť údaje zákazníkov.<small>Verzia podmienok: 2026-11-30-v1</small></span></label><button type="button" id="proTermsAccept" style="margin-top:8px">Prijať podmienky</button></div>
 <div class="grid" style="margin:12px 0" data-free-only>
 <div class="note"><strong>7,99 € / mesiac</strong><p>Neobmedzené PDF a firemné funkcie.</p><button type="button" id="proMonthly" class="primary">Mesačné predplatné</button></div>
 <div class="note"><strong>79 € / rok</strong><p>Neobmedzené PDF a firemné funkcie.</p><button type="button" id="proYearly" class="primary">Ročné predplatné</button></div>
@@ -781,11 +790,16 @@ function anonQuote(){
 function openAnonymousPdfDialog(){
  if(!ANON_FREE_GATE_TEST){print();return}
  try{anonQuote()}catch(e){void quoteMessage(e);return}
- const d=el('anonFreeDialog');el('anonFreeMessage').textContent='';if(!d.open)d.showModal();
+ const d=el('anonFreeDialog');el('anonFreeMessage').textContent='';el('anonValidation').hidden=true;if(!d.open)d.showModal();
 }
 el('anonFreeCancel').onclick=()=>el('anonFreeDialog').close();
 el('anonFreeForm').addEventListener('submit',async e=>{
- e.preventDefault();const send=el('anonFreeSend'),message=el('anonFreeMessage');send.disabled=true;
+ e.preventDefault();const send=el('anonFreeSend'),message=el('anonFreeMessage'),validation=el('anonValidation'),email=el('anonFreeEmail'),terms=el('anonTerms');
+ if(send.disabled)return;
+ validation.hidden=true;
+ const error=!email.validity.valid?'Zadajte platnú e-mailovú adresu.':!terms.checked?'Pred pokračovaním prijmite obchodné podmienky.':'';
+ if(error){validation.textContent=error;validation.hidden=false;(!email.validity.valid?email:terms).focus();return}
+ send.disabled=true;
  message.textContent='Odosielam overovací e-mail…';
  try{
   const r=await fetch('/.netlify/functions/kalkulacka-free',{
