@@ -184,7 +184,7 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 <div class="note"><strong>7,99 € / mesiac</strong><p>Neobmedzené PDF a firemné funkcie.</p><button type="button" id="proMonthly" class="primary">Mesačné predplatné</button></div>
 <div class="note"><strong>79 € / rok</strong><p>Neobmedzené PDF a firemné funkcie.</p><button type="button" id="proYearly" class="primary">Ročné predplatné</button></div>
 </div><div class="actions"><a href="/">Prihlásenie / registrácia firmy</a><button type="button" id="proRefresh">Overiť predplatné</button><button type="button" id="proPortal">Spravovať predplatné</button></div>
-<p class="muted">Predplatné sa automaticky obnovuje. Zrušiť ho môžete v zákazníckom portáli. Toto je testovacie prostredie, bez skutočných platieb.</p></details><p>Vyplňte zákazníka, pridajte práce a materiál, potom ponuku uložte alebo vytlačte.</p>
+<p class="muted">Predplatné sa automaticky obnovuje. Zrušiť ho môžete v zákazníckom portáli. <span id="calcTestNotice">Toto je testovacie prostredie, bez skutočných platieb.</span></p></details><p>Vyplňte zákazníka, pridajte práce a materiál, potom ponuku uložte alebo vytlačte.</p>
 <div class="wizard-head"><p class="muted" id="wizardCounter">Krok 1 z 3</p><nav class="steps" aria-label="Kroky kalkulačky"><button type="button" data-go-step="1"><span class="step-number">1</span> Zákazník</button><button type="button" data-go-step="2"><span class="step-number">2</span> Práce a ceny</button><button type="button" data-go-step="3"><span class="step-number">3</span> Hotová ponuka</button></nav><div class="wizard-progress"><span id="wizardProgress"></span></div></div>
 <p class="note" id="wizardNote" role="status">Vyplňte zákazníka, potom kliknite na Pokračovať.</p>
 <section class="card" id="step1" data-wizard-panel="1"><h2 class="step-heading"><span class="step-number">1</span> Zákazník a zákazka</h2>
@@ -261,13 +261,16 @@ let logoData="",logoRevision=0,logoBusy=false,logoOwner=null;
 
 const PRICE_KEY='dopytai_ponuky_cennik_v1';
 const TEST_HOST='deploy-preview-11--sparkly-choux-e2b050.netlify.app';
-const TEST_REST='https://pwtvquyefpucjufvwnxp.supabase.co/rest/v1';
-const TEST_AUTH='https://pwtvquyefpucjufvwnxp.supabase.co/auth/v1';
-const TEST_KEY='sb_publishable_VjYLV1q-j056cinrBqIIhQ_R3mLWEQ-';
+const LIVE_HOST=['dopytai24.sk','www.dopytai24.sk'].includes(location.hostname);
+const CALC_DB=LIVE_HOST?'https://unwoolvttaljwbkgwmuy.supabase.co':'https://pwtvquyefpucjufvwnxp.supabase.co';
+const TEST_REST=CALC_DB+'/rest/v1';
+const TEST_AUTH=CALC_DB+'/auth/v1';
+const TEST_KEY=LIVE_HOST?'sb_publishable_tD39CIcOeokbNGxDB5Lehg_EUYzmJ36':'sb_publishable_VjYLV1q-j056cinrBqIIhQ_R3mLWEQ-';
+if(LIVE_HOST)document.getElementById('calcTestNotice')?.remove();
 let testFirmId=null,testToken=null,priceBook=[],editingPriceId=null,priceBusy=false,priceMode='loading',proActive=false;
 function applyPro(active){proActive=active===true;el('offerActions').classList.toggle('pro-enabled',proActive);document.querySelectorAll('[data-pro-only]').forEach(x=>{x.hidden=!proActive;if(!proActive&&x.tagName==='DETAILS')x.open=false});document.querySelectorAll('[data-free-only]').forEach(x=>x.hidden=proActive);el('print').textContent=proActive?'Stiahnuť PDF':'Stiahnuť PDF zadarmo';if(!proActive){priceBook=[];el('offerList').replaceChildren();setPriceMode('error');renderPrices()}offerAvailability()}
 function showPro(){el('proPanel').open=true;el('proPanel').scrollIntoView({behavior:'smooth'})}
-const testAllowed=()=>location.hostname===TEST_HOST;
+const testAllowed=()=>LIVE_HOST||location.hostname===TEST_HOST;
 function testStatus(message){el('testCloudStatus').textContent=message}
 function setPriceMode(mode){priceMode=mode;const disabled=priceBusy||mode==='loading'||mode==='error';el('savePrice').disabled=disabled;el('testCloudLoad').disabled=priceBusy||mode!=='cloud';}
 function readLocal(){try{const a=JSON.parse(localStorage.getItem(PRICE_KEY)||'[]');return Array.isArray(a)?a.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&typeof p.unit==='string'&&['Práca','Materiál','Doprava'].includes(p.type)&&Number.isFinite(p.price)).slice(0,300):[]}catch(e){return []}}
@@ -279,7 +282,7 @@ async function protectedData(operation,extra={}){
  return result.data;
 }
 async function testRequest(path,options={}){
- if(!testAllowed()||!testFirmId||!testToken)throw Error('Neoverené TEST spojenie');
+ if(!testAllowed()||!testFirmId||!testToken)throw Error('Neoverené spojenie');
  const headers={apikey:TEST_KEY,Authorization:'Bearer '+testToken,...(options.body?{'Content-Type':'application/json'}:{})};
  const res=await fetch(TEST_REST+path,{...options,headers:{...headers,...(options.headers||{})}});
  if(!res.ok){const body=await res.text();throw Error('HTTP '+res.status+': '+body.slice(0,160))}
@@ -291,7 +294,7 @@ async function loadTestPrices(){
  if(!Array.isArray(rows)||rows.length>300)throw Error('Cenník má neplatný počet položiek');
  priceBook=rows.map(p=>({id:'db_'+p.id,dbId:p.id,type:p.typ,name:p.nazov,unit:p.jednotka,price:Number(p.cena)}));
  setPriceMode('cloud');renderPrices();
- testStatus('TEST firma ID '+testFirmId+' – načítaných '+priceBook.length+' položiek. Cenník sa automaticky ukladá do Supabase.');
+ testStatus('Firma ID '+testFirmId+' – načítaných '+priceBook.length+' položiek. Cenník sa automaticky ukladá do Supabase.');
 }
 async function fillCompanyFromTest(){
  if(!testFirmId||!testToken)return;
@@ -317,17 +320,17 @@ async function connectTest(){
  if(!token){applyPro(false);el('proStatus').textContent='Prihláste sa alebo si vyberte predplatné.';return}
  try{
   const res=await fetch(TEST_AUTH+'/user',{headers:{apikey:TEST_KEY,Authorization:'Bearer '+token}});
-  if(!res.ok)throw Error('TEST prihlásenie vypršalo; prihláste sa znova.');
-  const user=await res.json();if(!user.id)throw Error('TEST používateľ sa nepodaril overiť.');
+  if(!res.ok)throw Error('Prihlásenie vypršalo; prihláste sa znova.');
+  const user=await res.json();if(!user.id)throw Error('Používateľ sa nepodaril overiť.');
   const firmRes=await fetch(TEST_REST+'/firmy?select=id&auth_user_id=eq.'+encodeURIComponent(user.id)+'&limit=2',{headers:{apikey:TEST_KEY,Authorization:'Bearer '+token}});
   if(!firmRes.ok)throw Error('Firma sa nepodarila overiť (HTTP '+firmRes.status+').');
-  const firms=await firmRes.json();if(!Array.isArray(firms)||firms.length!==1)throw Error('Nenájdená presne jedna TEST firma.');
+  const firms=await firmRes.json();if(!Array.isArray(firms)||firms.length!==1)throw Error('Nenájdená presne jedna firma.');
   testFirmId=firms[0].id;testToken=token;
   await fillCompanyFromTest();
   await loadCompanyLogo();
   const status=await proCall('status');applyPro(status.active);el('proStatus').textContent=proActive?'Predplatné PRO je aktívne.':'Nemáte aktívne predplatné PRO.';
   if(proActive){await loadTestPrices();await verifyOfferSchema();offerAvailability();await listSavedOffers();}
- }catch(err){testFirmId=null;testToken=null;el('companyDetailsTitle').textContent='Údaje mojej firmy a logo';applyPro(false);el('proStatus').textContent='Predplatné sa nepodarilo overiť.';testStatus('Chyba TEST spojenia: '+err.message+' Zápis dočasne zablokovaný.')}
+ }catch(err){testFirmId=null;testToken=null;el('companyDetailsTitle').textContent='Údaje mojej firmy a logo';applyPro(false);el('proStatus').textContent='Predplatné sa nepodarilo overiť.';testStatus('Chyba spojenia: '+err.message+' Zápis dočasne zablokovaný.')}
 }
 function resetPriceEditor(){
  editingPriceId=null;el('priceForm').reset();el('priceUnit').value='m²';
@@ -469,7 +472,7 @@ function offerAvailability(){
  el('saveOffer').disabled=!canSave||offerBusy;
  el('reloadOffers').disabled=!enabled||offerBusy;
  if(!enabled)offerStatus('Na ukladanie ponúk sa prihláste do firemného účtu.');
- else if(!offerSchemaReady)offerStatus('Ukladanie čaká na rozšírenie TEST databázy. Ostatné funkcie kalkulačky zostávajú dostupné.');
+ else if(!offerSchemaReady)offerStatus('Ukladanie čaká na rozšírenie databázy. Ostatné funkcie kalkulačky zostávajú dostupné.');
  return enabled;
 }
 async function verifyOfferSchema(){
@@ -478,7 +481,7 @@ async function verifyOfferSchema(){
  try{
   await protectedData('schema');
   offerSchemaReady=true;
- }catch(err){offerStatus('TEST databáza potrebuje pripravené SQL rozšírenie: '+err.message)}
+ }catch(err){offerStatus('Databáza potrebuje pripravené SQL rozšírenie: '+err.message)}
 }
 function offerDetails(){
  return {
@@ -511,7 +514,7 @@ async function listSavedOffers(){
    const open=document.createElement('button');open.type='button';open.textContent='Otvoriť';open.onclick=()=>openSavedOffer(r.id);
    card.append(desc,open);area.append(card);
   }
-  offerStatus('Načítaných '+rows.length+' uložených ponúk z TEST.');
+  offerStatus('Načítaných '+rows.length+' uložených ponúk.');
  }catch(err){offerStatus('Načítanie ponúk zlyhalo: '+err.message)}
 }
 function writeOfferFields(q){
@@ -566,7 +569,7 @@ function confirmOfferAction(title,message,actionLabel){
 function confirmOfferSave(isVersion){
  return confirmOfferAction(
   isVersion?'Uložiť novú verziu ponuky?':'Uložiť cenovú ponuku?',
-  isVersion?'Vytvorí sa nová verzia v TEST Supabase. Pôvodná ponuka zostane zachovaná.':'Cenová ponuka sa uloží do TEST Supabase pod prihlásenú firmu.',
+  isVersion?'Vytvorí sa nová verzia v databáze. Pôvodná ponuka zostane zachovaná.':'Cenová ponuka sa uloží do databáze pod prihlásenú firmu.',
   'Uložiť ponuku'
  );
 }
@@ -590,7 +593,7 @@ async function saveOfferToTest(){
    el('offerNo').value=created[0].cislo_ponuky||'';
   }
   el('editingOfferInfo').textContent='Uložená verzia '+(el('offerNo').value||('ID '+currentOfferId));
-  offerStatus('Ponuka ID '+currentOfferId+' bola uložená do TEST Supabase. Predchádzajúce verzie zostávajú zachované.');
+  offerStatus('Ponuka ID '+currentOfferId+' bola uložená do databáze. Predchádzajúce verzie zostávajú zachované.');
  }catch(err){
 
   offerStatus('Ukladanie zlyhalo: '+err.message+'. Pôvodná verzia ponuky zostala zachovaná.');

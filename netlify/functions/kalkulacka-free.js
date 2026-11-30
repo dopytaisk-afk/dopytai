@@ -4,8 +4,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {PDFDocument,rgb}=require("pdf-lib");
 const fontkit=require("@pdf-lib/fontkit");
-const HOST="deploy-preview-11--sparkly-choux-e2b050.netlify.app";
-const TEST_SUPABASE="https://pwtvquyefpucjufvwnxp.supabase.co";
+const {environment}=require("./_shared/calculator-environment");
 const json=(statusCode,data)=>({statusCode,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"},body:JSON.stringify(data)});
 const hash=(text,key)=>crypto.createHmac("sha256",key).update(text).digest("hex");
 const trim=(v,max=160)=>typeof v==="string"?v.trim().slice(0,max):"";
@@ -38,40 +37,10 @@ function parseQuote(value){
  return fields;
 }
 function config(event){
- // Netlify Functions may receive an internal Host header; do not use it as a deploy identity.
- // Check trusted deployment metadata when present, and require preview-scoped secrets and TEST DB below.
- const context=process.env.CONTEXT;
- const branch=process.env.BRANCH;
- const review=process.env.REVIEW_ID;
- const prime=process.env.DEPLOY_PRIME_URL;
- if(context && context!=="deploy-preview"){
-  return {error:"Server nebeží v Netlify Deploy Preview. Produkcia nemá prístup k bezplatnému PDF."};
- }
- if(review && String(review)!=="11"){
-  return {error:"Toto je iný testovací PR, nie PR #11."};
- }
- if(branch && branch!=="feature/kalkulacka-ponuk"){
-  return {error:"Táto funkcia patrí testovacej vetve kalkulačky."};
- }
- if(prime){
-  let primeHost="";
-  try{primeHost=new URL(prime).hostname.toLowerCase()}catch(_){}
-  if(primeHost!==HOST)return {error:"Netlify nezodpovedá testovaciemu náhľadu PR #11."};
- }
- const url=String(process.env.SUPABASE_URL||"").replace(/\/$/,"");
- if(url!==TEST_SUPABASE){
-  return {error:"TEST konfigurácia: SUPABASE_URL nesmeruje na projekt DopytAI-TEST. PDF nebolo odoslané."};
- }
- const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
- const secret=process.env.DOPYTAI_KALKULACKA_FREE_SECRET;
- const missing=[];
- if(!key)missing.push("SUPABASE_SERVICE_ROLE_KEY");
- if(!secret||secret.length<32)missing.push("DOPYTAI_KALKULACKA_FREE_SECRET");
- if(!process.env.RESEND_API_KEY)missing.push("RESEND_API_KEY");
- if(missing.length){
-  return {error:"V TEST nasadení chýba nastavenie: "+missing.join(", ")+". Neodosielajte žiadne tajné hodnoty do chatu."};
- }
- return {url,key,secret};
+ let e;try{e=environment()}catch(_){return {error:"Kalkulačka nie je dostupná v tomto prostredí."}}
+ const key=process.env.SUPABASE_SERVICE_ROLE_KEY,secret=process.env.DOPYTAI_KALKULACKA_FREE_SECRET;
+ if(!key||!secret||secret.length<32||!process.env.RESEND_API_KEY)return {error:"Kalkulačka nemá potrebnú konfiguráciu."};
+ return {url:e.db,host:e.host,key,secret};
 }
 async function db(cfg,endpoint,options={}){
  const r=await fetch(cfg.url+"/rest/v1/"+endpoint,{...options,headers:{apikey:cfg.key,Authorization:"Bearer "+cfg.key,"Content-Type":"application/json",...(options.headers||{})}});
@@ -178,7 +147,7 @@ exports.handler=async event=>{
    }
    const id=crypto.randomUUID(),token=crypto.randomBytes(32).toString("hex");
    await db(cfg,"kalkulacka_free_challenges",{method:"POST",body:JSON.stringify({id,email_hash:emailHash,ip_hash:ipHash,token_hash:hash(token,cfg.secret),quote_payload:quote,expires_at:new Date(Date.now()+30*60000).toISOString()})});
-   const link="https://"+HOST+"/kalkulacka-overenie.html?id="+encodeURIComponent(id)+"&token="+encodeURIComponent(token);
+   const link=cfg.host+"/kalkulacka-overenie.html?id="+encodeURIComponent(id)+"&token="+encodeURIComponent(token);
    const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:"DopytAI <info@dopytai24.sk>",to:[email],subject:"DopytAI – overenie bezplatnej cenovej ponuky",html:'<div style="font-family:Arial;padding:24px"><h2>DopytAI – vaša cenová ponuka</h2><p>Overte e-mail a získajte jednu z troch bezplatných cenových ponúk PDF.</p><p><a href="'+esc(link)+'" style="background:#087cf0;color:#fff;padding:14px;text-decoration:none;border-radius:8px">Overiť e-mail a získať PDF</a></p><p>Odkaz je platný 30 minút. Ak ste o ponuku nežiadali, e-mail ignorujte.</p></div>'})});
    if(!r.ok)return json(502,{error:"Overovací e-mail sa nepodarilo odoslať. Skúste to neskôr."});
    return json(200,{ok:true,message:"Poslali sme overovací odkaz na váš e-mail. Už využitých PDF: "+used.length+" z 3."});
