@@ -179,9 +179,13 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 #anonFreeDialog #anonPro{width:100%;margin-top:10px}
 #anonFreeDialog .actions{gap:8px}
 @media(max-width:480px){#anonFreeDialog .actions button{flex:1 1 100%}}
+.calculator-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px}
+#calculatorLogout{white-space:nowrap;min-height:44px}
+#calculatorLogout[hidden]{display:none!important}
+@media(max-width:600px){.calculator-header-actions .muted{display:none}#calculatorLogout{padding:10px 12px;font-size:14px}}
 </style></head><body>
 <dialog id="calcMessageDialog" aria-labelledby="calcMessageTitle" aria-describedby="calcMessageText"><div class="message-icon" aria-hidden="true">i</div><h2 id="calcMessageTitle"></h2><p id="calcMessageText"></p><button class="primary" type="button" id="calcMessageOK"></button><button type="button" id="calcMessageCancel">Zavrieť</button></dialog>
-<header><a class="brand" href="/" aria-label="DopytAI – úvod"><span class="mark" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span></span><span>Dopyt<span class="ai">AI</span></span></a><div class="muted">Kalkulačka cenových ponúk</div></header>
+<header><a class="brand" href="/" aria-label="DopytAI – úvod"><span class="mark" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span></span><span>Dopyt<span class="ai">AI</span></span></a><div class="calculator-header-actions"><div class="muted">Kalkulačka cenových ponúk</div><button type="button" id="calculatorLogout" hidden>Odhlásiť sa</button></div></header>
 <dialog class="offer-dialog" id="offerConfirmDialog" aria-labelledby="offerDialogTitle" aria-describedby="offerDialogText"><h2 id="offerDialogTitle">Uložiť cenovú ponuku?</h2><p id="offerDialogText">Ponuka sa uloží do vášho firemného účtu.</p><div class="actions"><button id="offerDialogCancel" type="button">Zrušiť</button><button id="offerDialogAccept" class="primary" type="button">Uložiť ponuku</button></div></dialog>
 <dialog class="offer-dialog" id="anonFreeDialog" aria-labelledby="anonFreeTitle" aria-describedby="anonFreeNote">
 <h2 id="anonFreeTitle">3 cenové ponuky zadarmo</h2>
@@ -855,6 +859,24 @@ render();
 renderQuickPrices();
 offerAvailability();
 gotoWizard(1,{validate:false});
+const calculatorSessionToken=testAllowed()?localStorage.getItem('dopytai_company_token'):null;
+el('calculatorLogout').hidden=!calculatorSessionToken;
+function reloadCalculatorAsGuest(){
+ location.replace('/kalkulacka.html#step1');
+}
+el('calculatorLogout').onclick=async()=>{
+ if(!await calcMessage('Odhlásením sa neuložené údaje aktuálnej ponuky vymažú. Uložené ponuky a predplatné zostanú zachované.',{title:'Odhlásiť sa?',accept:'Odhlásiť sa',cancel:true}))return;
+ el('calculatorLogout').disabled=true;
+ localStorage.removeItem('dopytai_company_token');
+ localStorage.removeItem('dopytai_company_email');
+ localStorage.removeItem('dopytai_access_token');
+ reloadCalculatorAsGuest();
+};
+function checkCalculatorSession(){
+ if(testAllowed()&&localStorage.getItem('dopytai_company_token')!==calculatorSessionToken)reloadCalculatorAsGuest();
+}
+window.addEventListener('storage',e=>{if(e.key===null||e.key==='dopytai_company_token')checkCalculatorSession()});
+window.addEventListener('pageshow',checkCalculatorSession);
 applyPro(false);connectTest();
 })();
 </script></body></html>
