@@ -1,7 +1,7 @@
 "use strict";
 const {environment}=require("./_shared/calculator-environment");
 const env=()=>environment();
-const TERMS_VERSION="2026-11-30-v1";
+const TERMS_VERSION="2026-12-01-v2";
 async function termsAccepted(c,u){const rows=await db(c,"kalkulacka_terms_acceptance?select=version&auth_user_id=eq."+encodeURIComponent(u.id)+"&firma_id=eq."+encodeURIComponent(String(u.firm))+"&version=eq."+TERMS_VERSION+"&limit=1");return rows.length===1;}
 const plans=()=>({monthly:{id:env().monthly,amount:799,interval:"month"},yearly:{id:env().yearly,amount:7900,interval:"year"}});
 const json=(statusCode,data)=>({statusCode,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"},body:JSON.stringify(data)});
