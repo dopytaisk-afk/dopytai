@@ -84,6 +84,43 @@ async function calculatorData(c,u,b){
  }
 }
 
+
+ // Replay the original idempotent request, never invent a second session for the same attempt.
+ // Keep these parameters stable for reservations made before the checkout-switch update.
+async function checkoutSession(c,u,m,a){
+ const expiry=Math.floor(Date.parse(a.expires_at)/1000);
+ if(!c.plans[a.plan]||!Number.isFinite(expiry)||!a.attempt_id)throw Error("Invalid checkout reservation");
+ const session=await stripe(c,"checkout/sessions",{mode:"subscription",customer:m.stripe_customer_id,"payment_method_types[0]":"card","line_items[0][price]":c.plans[a.plan].id,"line_items[0][quantity]":"1",client_reference_id:u.id,"metadata[dopytai_pro_user]":u.id,"subscription_data[metadata][dopytai_pro_user]":u.id,"subscription_data[metadata][firma_id]":String(u.firm),success_url:c.host+"/kalkulacka.html?pro=success",cancel_url:c.host+"/kalkulacka.html?pro=cancel",expires_at:String(expiry)},"dopytai-pro-checkout-"+a.attempt_id);
+ if(typeof session.id!=="string"||!session.id.startsWith(c.live?"cs_live_":"cs_test_"))throw Error("Invalid checkout ID");
+ return getCheckout(c,u,m,session.id);
+}
+async function getCheckout(c,u,m,id){
+ const session=await stripe(c,"checkout/sessions/"+encodeURIComponent(id));
+ if(session.id!==id||session.livemode!==c.live||session.mode!=="subscription"||session.customer!==m.stripe_customer_id||session.client_reference_id!==u.id||session.metadata?.dopytai_pro_user!==u.id)throw Error("Checkout identity mismatch");
+ return session;
+}
+async function expireCheckout(c,u,m,a,session){
+ if(session.payment_status!=="unpaid")return false;
+ if(session.status==="expired")return true;
+ if(session.status!=="open")return false;
+ try{
+  await stripe(c,"checkout/sessions/"+encodeURIComponent(session.id)+"/expire",{},"dopytai-pro-expire-"+a.attempt_id);
+ }catch(e){
+  // A concurrent request may have expired or completed the session. Trust only a fresh GET.
+  console.warn("DopytAI checkout expiration:",e.message);
+ }
+ const current=await getCheckout(c,u,m,session.id);
+ return current.status==="expired"&&current.payment_status==="unpaid";
+}
+async function replaceCheckout(c,u,a,plan){
+ // Compare-and-swap: only one concurrent request can replace this exact reservation.
+ const next={attempt_id:require("node:crypto").randomUUID(),plan,expires_at:new Date((Math.floor(Date.now()/1000)+3600)*1000).toISOString()};
+ const rows=await db(c,"kalkulacka_pro_checkout?auth_user_id=eq."+encodeURIComponent(u.id)+"&attempt_id=eq."+encodeURIComponent(a.attempt_id),"PATCH",next,"return=representation");
+ if(!Array.isArray(rows)||rows.length!==1)return null;
+ if(rows[0].attempt_id!==next.attempt_id||rows[0].plan!==plan||rows[0].auth_user_id!==u.id)throw Error("Checkout reservation mismatch");
+ return rows[0];
+}
+
 exports.hasPro=hasPro;
 exports.handler=async event=>{
  if(event.httpMethod!=="POST")return json(405,{error:"Method not allowed"});
@@ -115,13 +152,22 @@ exports.handler=async event=>{
   const m=await mapping(c,u,true);
   const blocked=s=>!["canceled","incomplete_expired"].includes(s.status);
   if((await subscriptions(c,m)).some(blocked))return json(409,{error:"Predplatné už existuje. Spravujte ho v zákazníckom portáli."});
-  const a=await db(c,"rpc/kalkulacka_pro_reserve_checkout","POST",{p_user:u.id,p_plan:b.plan});
-  if(a.plan!==b.plan)return json(409,{error:"Už máte rozpracovanú platbu pre iný plán. Dokončite ju alebo počkajte na vypršanie."});
+  let a=await db(c,"rpc/kalkulacka_pro_reserve_checkout","POST",{p_user:u.id,p_plan:b.plan});
   const expiry=Math.floor(Date.parse(a.expires_at)/1000);
+  // A new Stripe Checkout needs at least 30 minutes remaining. Fail closed near expiry.
   if(expiry-Math.floor(Date.now()/1000)<1805)return json(409,{error:"Rozpracovaná platba čoskoro vyprší. Skúste neskôr."});
   if((await subscriptions(c,m)).some(blocked))return json(409,{error:"Predplatné už existuje."});
-  const session=await stripe(c,"checkout/sessions",{mode:"subscription",customer:m.stripe_customer_id,"payment_method_types[0]":"card","line_items[0][price]":selected.id,"line_items[0][quantity]":"1",client_reference_id:u.id,"metadata[dopytai_pro_user]":u.id,"subscription_data[metadata][dopytai_pro_user]":u.id,"subscription_data[metadata][firma_id]":String(u.firm),success_url:c.host+"/kalkulacka.html?pro=success",cancel_url:c.host+"/kalkulacka.html?pro=cancel",expires_at:String(expiry)},"dopytai-pro-checkout-"+a.attempt_id);
-  if(session.livemode!==c.live||!session.url)throw Error("Invalid checkout");
+  let session=await checkoutSession(c,u,m,a);
+  if(session.status==="complete"||session.payment_status!=="unpaid")return json(409,{error:"Platba už bola dokončená alebo sa spracúva. Overte stav predplatného."});
+  if(a.plan!==b.plan||session.status==="expired"){
+   if(!await expireCheckout(c,u,m,a,session))return json(409,{error:"Pôvodnú platbu sa nepodarilo bezpečne ukončiť. Overte stav predplatného a skúste znova."});
+   if((await subscriptions(c,m)).some(blocked))return json(409,{error:"Predplatné už existuje."});
+   a=await replaceCheckout(c,u,a,b.plan);
+   if(!a)return json(409,{error:"Výber predplatného sa medzitým zmenil. Skúste znova."});
+   if((await subscriptions(c,m)).some(blocked))return json(409,{error:"Predplatné už existuje."});
+   session=await checkoutSession(c,u,m,a);
+  }
+  if(session.status!=="open"||session.payment_status!=="unpaid"||!session.url)return json(409,{error:"Platobná relácia už nie je otvorená. Overte stav predplatného a skúste znova."});
   return json(200,{url:session.url});
  }catch(e){console.error("DopytAI PRO:",e.message);return json(502,{error:"Predplatné sa nepodarilo overiť alebo pripraviť."})}
 };
