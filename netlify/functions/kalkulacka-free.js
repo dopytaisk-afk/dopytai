@@ -131,7 +131,7 @@ exports.handler=async event=>{
   }catch(e){console.error("PRO PDF failed",e.message);return json(502,{error:"PDF alebo predplatné sa nepodarilo overiť."})}
  }
  if(body.action==="request"){
-  if(body.termsVersion!=="2026-11-30-v1")return json(428,{error:"Najprv prijmite podmienky kalkulačky."});
+  if(body.termsVersion!=="2026-12-01-v2")return json(428,{error:"Najprv prijmite podmienky kalkulačky."});
   const email=validEmail(body.email);if(!email)return json(400,{error:"Zadajte platnú e-mailovú adresu"});
   let quote;try{quote=parseQuote(body.quote)}catch(e){return json(400,{error:e.message})}
   const emailHash=hash(email,cfg.secret);const ip=trim(event.headers?.["x-nf-client-connection-ip"]||"",70);
@@ -147,7 +147,7 @@ exports.handler=async event=>{
     if(many.length>=12)return json(429,{error:"Príliš veľa požiadaviek. Skúste to neskôr."});
    }
    const id=crypto.randomUUID(),token=crypto.randomBytes(32).toString("hex");
-   await db(cfg,"kalkulacka_free_challenges",{method:"POST",body:JSON.stringify({id,email_hash:emailHash,ip_hash:ipHash,token_hash:hash(token,cfg.secret),quote_payload:quote,terms_version:"2026-11-30-v1",expires_at:new Date(Date.now()+30*60000).toISOString()})});
+   await db(cfg,"kalkulacka_free_challenges",{method:"POST",body:JSON.stringify({id,email_hash:emailHash,ip_hash:ipHash,token_hash:hash(token,cfg.secret),quote_payload:quote,terms_version:"2026-12-01-v2",expires_at:new Date(Date.now()+30*60000).toISOString()})});
    const link=cfg.host+"/kalkulacka-overenie.html?id="+encodeURIComponent(id)+"&token="+encodeURIComponent(token);
    const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:"DopytAI <info@dopytai24.sk>",to:[email],subject:"DopytAI – overenie bezplatnej cenovej ponuky",html:'<div style="background:#eff4fa;padding:24px 12px;font-family:Arial,sans-serif;color:#102e50"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden"><tr><td style="background:#087cf0;padding:30px 20px;text-align:center;color:#ffffff"><h1 style="font-size:30px;margin:0 0 8px;color:#ffffff">DopytAI</h1><p style="margin:0;color:#ffffff;font-size:15px">Cenové ponuky jednoducho a rýchlo</p></td></tr><tr><td style="padding:32px 24px;text-align:center"><h2 style="font-size:23px;margin:0 0 18px">Vaša cenová ponuka je pripravená</h2><p style="font-size:16px;line-height:1.6;color:#415c79">Overte svoju e-mailovú adresu a získajte jednu z troch bezplatných cenových ponúk vo formáte PDF.</p><p style="margin:26px 0"><a href="'+esc(link)+'" style="display:inline-block;background:#087cf0;color:#ffffff;font-weight:bold;padding:16px 22px;text-decoration:none;border-radius:9px">Overiť e-mail a získať PDF</a></p><p style="font-size:14px;line-height:1.6;color:#415c79">Odkaz je platný 30 minút a možno ho použiť iba raz.</p><p style="font-size:13px;color:#526780;line-height:1.5">Ak ste o cenovú ponuku nežiadali, tento e-mail ignorujte.</p></td></tr><tr><td style="background:#f1f5fa;text-align:center;padding:24px;color:#415c79;font-size:14px"><strong style="color:#102e50">DopytAI</strong><p>Profesionálne cenové ponuky bez Excelu</p><a href="https://dopytai24.sk" style="color:#086bc9">dopytai24.sk</a></td></tr></table></div>'})});
    if(!r.ok)return json(502,{error:"Overovací e-mail sa nepodarilo odoslať. Skúste to neskôr."});
