@@ -199,6 +199,8 @@ button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #b6d7ff;bord
 </dialog>
 <main><h1>Kalkulačka cenových ponúk</h1>
 <p>Vytvorte profesionálnu cenovú ponuku s vlastným logom za pár minút. Jednoducho, rýchlo a bez Excelu.</p>
+<div class="actions" data-pro-only hidden style="margin:16px 0"><button type="button" class="primary" id="newOfferShortcut">Nová ponuka</button><button type="button" id="savedOffersShortcut" aria-expanded="false" aria-controls="savedOffersTop" disabled>Moje cenové ponuky</button></div>
+<section class="card" id="savedOffersTop" aria-label="Moje cenové ponuky" hidden><h2>Moje uložené cenové ponuky</h2><p id="savedOffersTopStatus" class="note" role="status"></p><div class="actions"><button type="button" id="reloadOffersTop">Obnoviť zoznam ponúk</button><button type="button" id="closeOffersTop">Zavrieť</button></div><div class="pricelist-items" id="offerListTop"></div></section>
 <p class="note" data-free-only><strong>Prvé 3 cenové ponuky zadarmo. Bez registrácie.</strong></p>
 <details class="card" id="proPanel"><summary style="cursor:pointer;font-weight:800">DopytAI PRO – neobmedzené cenové ponuky</summary>
 <p id="proStatus" role="status" aria-live="polite">Overte svoj účet alebo si vyberte predplatné.</p>
@@ -311,7 +313,7 @@ let logoData="",logoRevision=0,logoBusy=false,logoOwner=null;
 
 
 const PRICE_KEY='dopytai_ponuky_cennik_v1';
-const TEST_HOST='deploy-preview-13--sparkly-choux-e2b050.netlify.app';
+const TEST_HOST='deploy-preview-14--sparkly-choux-e2b050.netlify.app';
 const LIVE_HOST=['dopytai24.sk','www.dopytai24.sk'].includes(location.hostname);
 const CALC_DB=LIVE_HOST?'https://unwoolvttaljwbkgwmuy.supabase.co':'https://pwtvquyefpucjufvwnxp.supabase.co';
 const TEST_REST=CALC_DB+'/rest/v1';
@@ -319,7 +321,7 @@ const TEST_AUTH=CALC_DB+'/auth/v1';
 const TEST_KEY=LIVE_HOST?'sb_publishable_tD39CIcOeokbNGxDB5Lehg_EUYzmJ36':'sb_publishable_VjYLV1q-j056cinrBqIIhQ_R3mLWEQ-';
 if(LIVE_HOST)document.getElementById('calcTestNotice')?.remove();
 let testFirmId=null,testToken=null,priceBook=[],editingPriceId=null,priceBusy=false,priceMode='loading',proActive=false;
-function applyPro(active){proActive=active===true;el('offerActions').classList.toggle('pro-enabled',proActive);document.querySelectorAll('[data-pro-only]').forEach(x=>{x.hidden=!proActive;if(!proActive&&x.tagName==='DETAILS')x.open=false});document.querySelectorAll('[data-free-only]').forEach(x=>x.hidden=proActive);el('print').textContent=proActive?'Stiahnuť PDF':'Stiahnuť PDF zadarmo';if(!proActive){priceBook=[];el('offerList').replaceChildren();setPriceMode('error');renderPrices()}offerAvailability()}
+function applyPro(active){proActive=active===true;el('offerActions').classList.toggle('pro-enabled',proActive);document.querySelectorAll('[data-pro-only]').forEach(x=>{x.hidden=!proActive;if(!proActive&&x.tagName==='DETAILS')x.open=false});document.querySelectorAll('[data-free-only]').forEach(x=>x.hidden=proActive);el('print').textContent=proActive?'Stiahnuť PDF':'Stiahnuť PDF zadarmo';if(!proActive){priceBook=[];el('offerList').replaceChildren();el('offerListTop').replaceChildren();closeSavedOffersTop();setPriceMode('error');renderPrices()}offerAvailability()}
 function showPro(){el('proPanel').open=true;el('proPanel').scrollIntoView({behavior:'smooth'})}
 const testAllowed=()=>LIVE_HOST||location.hostname===TEST_HOST;
 function testStatus(message){el('testCloudStatus').textContent=message}
@@ -516,12 +518,15 @@ function print(){
 }
 
 let currentOfferId=null,offerBusy=false,offerSchemaReady=false;
-function offerStatus(message){el('offerSaveMessage').textContent=message}
+function offerStatus(message){el('offerSaveMessage').textContent=message;el('savedOffersTopStatus').textContent=message}
+function closeSavedOffersTop(){el('savedOffersTop').hidden=true;el('savedOffersShortcut').setAttribute('aria-expanded','false')}
 function offerAvailability(){
  const enabled=proActive&&testAllowed()&&priceMode==='cloud'&&!!testToken&&!!testFirmId;
  const canSave=enabled&&offerSchemaReady;
  el('saveOffer').disabled=!canSave||offerBusy;
  el('reloadOffers').disabled=!enabled||offerBusy;
+ el('reloadOffersTop').disabled=!enabled||offerBusy;
+ el('savedOffersShortcut').disabled=!enabled||offerBusy;
  if(!enabled)offerStatus('Na ukladanie ponúk sa prihláste do firemného účtu.');
  else if(!offerSchemaReady)offerStatus('Ukladanie čaká na rozšírenie databázy. Ostatné funkcie kalkulačky zostávajú dostupné.');
  return enabled;
@@ -555,7 +560,8 @@ async function listSavedOffers(){
  try{
   const rows=await protectedData('offers');
   if(!Array.isArray(rows))throw Error('Neplatný zoznam ponúk');
-  const area=el('offerList');area.replaceChildren();
+  if(!offerAvailability())return;
+   for(const area of [el('offerList'),el('offerListTop')]){area.replaceChildren();
   if(!rows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Zatiaľ nemáte uložené ponuky.';area.append(empty)}
   for(const r of rows){
    const card=document.createElement('div');card.className='pricelist-entry';
@@ -565,7 +571,8 @@ async function listSavedOffers(){
    const open=document.createElement('button');open.type='button';open.textContent='Otvoriť';open.onclick=()=>openSavedOffer(r.id);
    card.append(desc,open);area.append(card);
   }
-  offerStatus('Načítaných '+rows.length+' uložených ponúk.');
+  }
+   offerStatus('Načítaných '+rows.length+' uložených ponúk.');
  }catch(err){offerStatus('Načítanie ponúk zlyhalo: '+err.message)}
 }
 function writeOfferFields(q){
@@ -591,6 +598,7 @@ async function openSavedOffer(id){
   currentOfferId=id;
   el('editingOfferInfo').textContent='Otvorená ponuka ID '+id+' (uloženie vytvorí novú verziu)';
   offerStatus('Ponuka ID '+id+' bola otvorená zo Supabase. Pre potvrdenie zmien kliknite na Uložiť.');
+  closeSavedOffersTop();
   gotoWizard(3,{validate:false});
  }catch(err){offerStatus('Otvorenie ponuky zlyhalo: '+err.message)}
 }
@@ -653,6 +661,16 @@ async function saveOfferToTest(){
 }
 el('saveOffer').onclick=saveOfferToTest;
 el('reloadOffers').onclick=listSavedOffers;
+el('reloadOffersTop').onclick=listSavedOffers;
+el('closeOffersTop').onclick=()=>{closeSavedOffersTop();el('savedOffersShortcut').focus()};
+el('newOfferShortcut').onclick=()=>el('clear').click();
+el('savedOffersShortcut').onclick=async()=>{
+ if(!offerAvailability())return;
+ if(!el('savedOffersTop').hidden){closeSavedOffersTop();return}
+ el('savedOffersTop').hidden=false;el('savedOffersShortcut').setAttribute('aria-expanded','true');
+ offerStatus('Načítavam uložené ponuky…');
+ await listSavedOffers();
+};
 function resetOfferEditor(){
  currentOfferId=null;el('offerNo').value='';el('editingOfferInfo').textContent='Nová ponuka – číslo vznikne pri uložení';
 }

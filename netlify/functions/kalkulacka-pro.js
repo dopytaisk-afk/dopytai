@@ -151,6 +151,10 @@ exports.handler=async event=>{
   if(price.livemode!==c.live||!price.active||price.product!==c.product||price.currency!=="eur"||price.unit_amount!==selected.amount||price.recurring?.interval!==selected.interval||price.recurring?.interval_count!==1)throw Error("PRO price mismatch");
   const m=await mapping(c,u,true);
   const blocked=s=>!["canceled","incomplete_expired"].includes(s.status);
+  // Set invoice language on the mapped customer, without changing checkout idempotency.
+  const customer=await stripe(c,"customers/"+encodeURIComponent(m.stripe_customer_id));
+  if(customer.id!==m.stripe_customer_id||customer.deleted||customer.metadata?.dopytai_pro_user!==u.id||String(customer.metadata?.firma_id)!==String(u.firm))throw Error("PRO customer identity mismatch");
+  if(customer.preferred_locales?.[0]!=="sk")await stripe(c,"customers/"+encodeURIComponent(customer.id),{"preferred_locales[0]":"sk"});
   if((await subscriptions(c,m)).some(blocked))return json(409,{error:"Predplatné už existuje. Spravujte ho v zákazníckom portáli."});
   let a=await db(c,"rpc/kalkulacka_pro_reserve_checkout","POST",{p_user:u.id,p_plan:b.plan});
   const expiry=Math.floor(Date.parse(a.expires_at)/1000);
