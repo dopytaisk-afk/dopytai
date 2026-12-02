@@ -156,6 +156,24 @@ exports.handler=async event=>{
   if(customer.id!==m.stripe_customer_id||customer.deleted||customer.metadata?.dopytai_pro_user!==u.id||String(customer.metadata?.firma_id)!==String(u.firm))throw Error("PRO customer identity mismatch");
   if(customer.preferred_locales?.[0]!=="sk")await stripe(c,"customers/"+encodeURIComponent(customer.id),{"preferred_locales[0]":"sk"});
   if((await subscriptions(c,m)).some(blocked))return json(409,{error:"Predplatné už existuje. Spravujte ho v zákazníckom portáli."});
+  // Copy the verified firm's existing billing details before the first invoice is created.
+  const firms=await db(c,"firmy?select="+encodeURIComponent("názov,ico,fakturacna_ulica,fakturacne_psc,fakturacne_mesto")+"&id=eq."+encodeURIComponent(String(u.firm))+"&auth_user_id=eq."+encodeURIComponent(u.id)+"&limit=2");
+  if(firms.length!==1)throw Error("Billing identity mismatch");
+  const f=firms[0], clean=v=>String(v??"").trim();
+  const name=clean(f["názov"]),ico=clean(f.ico),street=clean(f.fakturacna_ulica),postal=clean(f.fakturacne_psc),city=clean(f.fakturacne_mesto);
+  const billing={};
+  if(name)billing.name=name;
+  if(street&&city&&/^\d{3}\s?\d{2}$/.test(postal)){
+   Object.assign(billing,{"address[line1]":street,"address[city]":city,"address[postal_code]":postal,"address[country]":"SK"});
+  }
+  if(/^\d{8}$/.test(ico)){
+   const fields=(customer.invoice_settings?.custom_fields||[]).filter(v=>v.name!=="IČO");
+   if(fields.length<4){
+    fields.push({name:"IČO",value:ico});
+    fields.forEach((v,i)=>{billing["invoice_settings[custom_fields]["+i+"][name]"]=v.name;billing["invoice_settings[custom_fields]["+i+"][value]"]=v.value});
+   }
+  }
+  if(Object.keys(billing).length)await stripe(c,"customers/"+encodeURIComponent(customer.id),billing);
   let a=await db(c,"rpc/kalkulacka_pro_reserve_checkout","POST",{p_user:u.id,p_plan:b.plan});
   const expiry=Math.floor(Date.parse(a.expires_at)/1000);
   // A new Stripe Checkout needs at least 30 minutes remaining. Fail closed near expiry.
